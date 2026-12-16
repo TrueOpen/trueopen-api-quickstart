@@ -1,0 +1,6 @@
+node_modules/
+package-lock.json
+.venv/
+venv/
+__pycache__/
+*.mp4
