@@ -32,5 +32,16 @@ while true; do
 done
 
 # 3. Download once. The server deletes the clip as soon as it is downloaded.
-curl -sS --fail-with-body "$BASE_URL/videos/$JOB_ID/content" -H "$AUTH" --output "$OUTPUT"
+# An HTTP error response is JSON (curl exits with 22): print it and keep it
+# out of the output file.
+PART=$(mktemp "$OUTPUT.part.XXXXXX")
+trap 'rm -f "$PART"' EXIT
+curl -sS --fail-with-body "$BASE_URL/videos/$JOB_ID/content" -H "$AUTH" --output "$PART" || {
+  status=$?
+  [ "$status" -eq 22 ] && [ -s "$PART" ] && cat "$PART" >&2 && echo >&2
+  exit 1
+}
+# The clip is gone from the server now, so keep the file even if the rename fails.
+trap - EXIT
+mv "$PART" "$OUTPUT" || { echo "The video was saved as $PART" >&2; exit 1; }
 echo "Saved $OUTPUT"

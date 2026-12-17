@@ -1,6 +1,6 @@
 # TrueOpen API Quickstart
 
-The TrueOpen API is an OpenAI-compatible API for open-weight text and video models. Point any OpenAI SDK at `https://llm.trueopen.ai/v1`, add your API key, and send your first request in a few minutes. Prompts and generated media are never retained (Zero Data Retention).
+The TrueOpen API is an OpenAI-compatible API for open-weight text, image, speech and video models. Point any OpenAI SDK at `https://llm.trueopen.ai/v1`, add your API key, and send your first request in a few minutes. Prompts and generated media are never retained (Zero Data Retention).
 
 | | |
 |---|---|
@@ -14,8 +14,10 @@ The TrueOpen API is an OpenAI-compatible API for open-weight text and video mode
 1. [Create an account](#1-create-an-account)
 2. [Create an API key](#2-create-an-api-key)
 3. [Send your first request](#3-send-your-first-request)
-4. [Generate a video](#4-generate-a-video)
-5. [Check usage and top up](#5-check-usage-and-top-up)
+4. [Generate an image](#4-generate-an-image)
+5. [Generate speech](#5-generate-speech)
+6. [Generate a video](#6-generate-a-video)
+7. [Check usage and top up](#7-check-usage-and-top-up)
 
 Reference: [Models](#models) · [Errors](#errors) · [Limits and timeouts](#limits-and-timeouts) · [Privacy](#privacy) · [Integrations](#integrations) · [Support](#support)
 
@@ -112,10 +114,94 @@ pip install -r examples/python/requirements.txt
 python examples/python/chat.py
 
 # Node.js
-cd examples/node && npm install && node chat.mjs
+(cd examples/node && npm install && node chat.mjs)
 ```
 
-## 4. Generate a video
+## 4. Generate an image
+
+Image models turn a text prompt into an image (text-to-image). The request is synchronous: the response is JSON with the finished image as base64 in `data[0].b64_json`. Images are never stored or hosted at a URL (Zero Data Retention), so decode the string and save it to a file.
+
+```bash
+curl --fail https://llm.trueopen.ai/v1/images/generations \
+  -H "Authorization: Bearer $TRUEOPEN_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "onomaai/illustrious-xl-2.0",
+    "prompt": "A quiet alpine lake at sunrise, detailed digital illustration",
+    "size": "1024x1024"
+  }' \
+  --output response.json \
+  && jq -j '.data[0].b64_json' response.json | base64 --decode > image.png
+```
+
+The response looks like `{"created": 1797400000, "data": [{"b64_json": "iVBORw0KGgo..."}]}`. The command above saves the response to `response.json` and decodes the image to `image.png` (it needs jq). If the request fails, `--fail` makes curl print the HTTP status and stop before decoding; the scripts below also print the error message.
+
+Complete scripts that save the image as a PNG file. Each takes an optional prompt and output file, for example `python examples/python/image.py "A red fox in fresh snow" fox.png`:
+
+```bash
+./examples/curl/image.sh            # needs jq
+python examples/python/image.py     # needs httpx (in requirements.txt)
+node examples/node/image.mjs        # Node.js 18 or later
+```
+
+Request fields:
+
+| Field | Required | Notes |
+|---|---|---|
+| `model` | yes | An image model, for example `onomaai/illustrious-xl-2.0` |
+| `prompt` | yes | 1 to 4000 characters |
+| `negative_prompt` | no | What to keep out of the image, up to 2000 characters |
+| `size` | no | `WIDTHxHEIGHT`, each side a multiple of 64 from 256 to 1024, for example `1024x1024`, `768x1024` or `1024x768`. Default `1024x1024` |
+| `steps` | no | Sampling steps, an integer from 1 to 28. Default 20 |
+| `seed` | no | An integer. Omit it for a random seed |
+| `n` | no | Number of images. Only `1` (the default) |
+| `response_format` | no | Only `b64_json` (the default); `url` is not supported |
+
+The maximums above are for `onomaai/illustrious-xl-2.0`. Each image model lists its own in the `limits` object of `GET /v1/models?modality=image` (`max_width`, `max_height`, `max_steps`, `max_n`).
+
+Images are billed per generated image; see [pricing](https://platform.trueopen.ai/pricing). Requests that fail are not charged, including images refused by the content policy.
+
+## 5. Generate speech
+
+Speech models turn text into spoken audio (text-to-speech). The request is synchronous, and the response body is the audio itself, not JSON. Write it straight to a file.
+
+```bash
+curl https://llm.trueopen.ai/v1/audio/speech \
+  -H "Authorization: Bearer $TRUEOPEN_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "qwen/qwen3-tts-1.7b",
+    "input": "Welcome back. Your order is ready for pickup.",
+    "voice": "alloy"
+  }' \
+  --fail --output speech.mp3
+```
+
+`--fail` keeps an error response out of `speech.mp3`. The scripts below also print the error message.
+
+Complete scripts that save the audio as an MP3 file. Each takes optional text and an output file, for example `node examples/node/speech.mjs "See you tomorrow." bye.mp3`:
+
+```bash
+./examples/curl/speech.sh           # needs jq
+python examples/python/speech.py    # needs httpx (in requirements.txt)
+node examples/node/speech.mjs       # Node.js 18 or later
+```
+
+Request fields:
+
+| Field | Required | Notes |
+|---|---|---|
+| `model` | yes | A speech model, for example `qwen/qwen3-tts-1.7b` |
+| `input` | yes | The text to speak: up to 200 characters and 600 UTF-8 bytes |
+| `voice` | yes | `alloy`, `nova`, `echo`, `fable`, `onyx` or `shimmer` |
+| `response_format` | no | `mp3` (the default), `opus`, `aac`, `flac`, `wav` or `pcm` |
+| `speed` | no | 0.25 to 4.0. Default 1.0 |
+
+The input limits above are for `qwen/qwen3-tts-1.7b`. Each speech model lists its own in the `limits` object of `GET /v1/models?modality=audio_tts` (`max_input_chars`, `max_input_bytes`). To speak a longer text, split it into parts and send one request per part.
+
+Speech is billed by the UTF-8 bytes of `input` (an English letter is 1 byte; most Chinese, Japanese and Korean characters are 3); see [pricing](https://platform.trueopen.ai/pricing). Requests that fail before any audio is returned are not charged.
+
+## 6. Generate a video
 
 Video models turn a start-frame image and a prompt into a short clip (image-to-video). Jobs are asynchronous:
 
@@ -166,9 +252,9 @@ When the GPU is free, a 5-second clip is usually ready in under a minute.
 
 Video is billed per generated second, rounded up; see [pricing](https://platform.trueopen.ai/pricing). Jobs that fail or are cancelled are not charged. To stop a job, call `POST /v1/videos/{id}/cancel`.
 
-## 5. Check usage and top up
+## 7. Check usage and top up
 
-- **Usage**: the console's **Usage** page shows requests, tokens and cost by day, key or model, and exports CSV. Only metadata (tokens, timing, status) is recorded, never prompts or outputs.
+- **Usage**: the console's **Usage** page shows requests, usage (tokens, images, bytes or seconds) and cost by day, key or model, and exports CSV. Only metadata (usage, timing, status) is recorded, never prompts or outputs.
 - **Billing**: the **Billing** page shows your balance and history. Use **Top up with crypto** to send USDT or USDC to your own deposit address; it is credited 1:1 once confirmed on-chain. You can also **Request top-up** for a bank transfer or USDT payment.
 - **Low balance**: in **Account settings**, you can get an email when your balance drops below an amount you choose.
 
@@ -180,14 +266,18 @@ List the available models (no API key needed):
 
 ```bash
 curl https://llm.trueopen.ai/v1/models                    # text models
-curl "https://llm.trueopen.ai/v1/models?modality=all"     # all models, including video
+curl "https://llm.trueopen.ai/v1/models?modality=all"     # all models: text, image, speech and video
 ```
+
+To list one type only, use `?modality=image`, `?modality=audio_tts` (speech) or `?modality=video`. Image, speech and video models include a `limits` object with their maximums, such as `max_width`, `max_steps` or `max_input_chars`.
 
 At the time of writing:
 
 | Model | Type |
 |---|---|
 | `huihui-ai/huihui-qwen3.8-27b-abliterated` | Text: reasoning, tool calling, structured outputs |
+| `onomaai/illustrious-xl-2.0` | Image: text-to-image, up to 1024x1024 |
+| `qwen/qwen3-tts-1.7b` | Speech: text-to-speech, six preset voices |
 | `wan-ai/wan2.2-i2v-a14b` | Video: image-to-video, 480p |
 | `wan-ai/wan2.2-i2v-a14b-720p` | Video: image-to-video, 720p |
 
@@ -211,8 +301,9 @@ Errors use the OpenAI format:
 | Status | `code` | Meaning | What to do |
 |---|---|---|---|
 | 400 | `invalid_parameter` | A parameter is missing or out of range; `param` names it | Fix the request |
+| 400 | `invalid_request` | The model rejected the request, for example an unknown `voice` | Fix the request |
 | 400 | `context_length_exceeded` | The prompt is longer than the model's context window | Shorten the input |
-| 400 | `content_policy` | The prompt or image was refused by the content policy | Change the input |
+| 400 | `content_policy` | The input (prompt, text or image) or the generated image was refused by the content policy | Change the input |
 | 401 | `invalid_api_key` | The key is missing, wrong, disabled or deleted | Check the key |
 | 402 | `insufficient_quota` | The balance is used up | Top up, then retry with the same key |
 | 403 | `account_disabled` | The account is disabled | Contact support |
@@ -223,7 +314,9 @@ Errors use the OpenAI format:
 | 413 | `request_too_large` | The request body is too large | Use a smaller image |
 | 429 | `rate_limit_exceeded` | Request rate or concurrency limit reached | Retry after `Retry-After` seconds |
 | 429 | `capacity_exceeded` | The model is at capacity | Retry after `Retry-After` seconds |
+| 502 | `upstream_error` | The model failed to produce a result | Retry later with backoff |
 | 503 | `service_unavailable` | Temporarily unavailable | Retry later with backoff |
+| 504 | `upstream_timeout` | The model did not finish in time | Retry later |
 
 Every response has an `x-request-id` header. Include it when you report a problem.
 
@@ -231,11 +324,13 @@ Every response has an `x-request-id` header. Include it when you report a proble
 
 - Each API key and each account has a request-per-minute limit and a concurrency limit. You can see them on the **API Keys** page. When a limit is reached, the API returns `429` with a `Retry-After` header.
 - Video jobs also have a per-account concurrency limit; extra jobs get `429 rate_limit_exceeded`.
-- A single request can take up to 900 seconds. Set client timeouts to at least 600 seconds.
+- A text request can take up to 900 seconds. Set client timeouts to at least 600 seconds.
+- Image requests stop after at most 90 seconds and speech requests after at most 60 seconds. A timeout before the response starts returns a `504` error; a speech response that has already started streaming may end early.
+- Each image and speech model has its own size, step and input-length limits, listed in the `limits` object of `GET /v1/models?modality=all`.
 
 ## Privacy
 
-TrueOpen runs with Zero Data Retention: prompts, images and outputs are not stored. Only request metadata (tokens, timing, status) is kept for billing and usage reports. Generated videos stay in memory until you download them once. See the [API privacy policy](https://platform.trueopen.ai/privacy-api).
+TrueOpen runs with Zero Data Retention: prompts, input text, images, audio and other outputs are not stored. Only request metadata (usage, timing, status) is kept for billing and usage reports. Generated images are returned only as base64 in the response, never as hosted URLs; speech audio is streamed back in the response; generated videos stay in memory until you download them once or they expire. See the [API privacy policy](https://platform.trueopen.ai/privacy-api).
 
 ## Integrations
 
