@@ -19,11 +19,13 @@ The TrueOpen API is an OpenAI-compatible API for open-weight text, image, speech
 6. [Generate a video](#6-generate-a-video)
 7. [Check usage and top up](#7-check-usage-and-top-up)
 
-Reference: [Models](#models) · [Errors](#errors) · [Limits and timeouts](#limits-and-timeouts) · [Privacy](#privacy) · [Integrations](#integrations) · [Support](#support)
+Reference: [Free trial credit](#free-trial-credit) · [Models](#models) · [Errors](#errors) · [Limits and timeouts](#limits-and-timeouts) · [Privacy](#privacy) · [Integrations](#integrations) · [Support](#support)
 
 ## 1. Create an account
 
 Sign up at <https://platform.trueopen.ai/register> with Google or with an email address. Email sign-ups get a verification link; verify your email before you create API keys. Google sign-ups skip this step.
+
+Eligible new accounts get **$1 of free trial credit** when the email is verified (Google sign-ups get it right away). You can use it on all the [models](#models) listed below. If you get no credit, [top up](#7-check-usage-and-top-up) before your first request. See [Free trial credit](#free-trial-credit).
 
 <img src="images/sign-up.png" alt="Sign-up page" width="360">
 
@@ -250,7 +252,9 @@ Request fields:
 
 When the GPU is free, a 5-second clip is usually ready in under a minute.
 
-Video is billed per generated second, rounded up; see [pricing](https://platform.trueopen.ai/pricing). Jobs that fail or are cancelled are not charged. To stop a job, call `POST /v1/videos/{id}/cancel`.
+Video is billed per generated second, rounded up; see [pricing](https://platform.trueopen.ai/pricing). Creating a job holds its estimated cost; if your balance cannot cover it, `POST /v1/videos` returns `402 insufficient_quota`. A completed job is charged its actual cost and the rest of the hold is returned. Jobs that fail, time out or are cancelled are not charged. To stop a job, call `POST /v1/videos/{id}/cancel`.
+
+Free trial accounts (before their first top-up) have video limits; see [Free trial credit](#free-trial-credit).
 
 ## 7. Check usage and top up
 
@@ -259,6 +263,18 @@ Video is billed per generated second, rounded up; see [pricing](https://platform
 - **Low balance**: in **Account settings**, you can get an email when your balance drops below an amount you choose.
 
 When the balance runs out, requests return `402 insufficient_quota`. Top up and retry with the same key.
+
+## Free trial credit
+
+Eligible new accounts get $1 of free trial credit when the email is verified; Google sign-ups get it right away. It pays for requests like paid balance, video included. A model that does not accept trial credit returns `402 trial_credit_not_allowed` unless your paid balance covers the request.
+
+- **Who gets it**: one per email address, checked once when the email is verified. Disposable email addresses are not eligible, and none is given when trial credit was recently claimed too many times from the same network (IP address or range), when that day's trial budget (UTC) has run out, or when the offer is paused or temporarily unavailable. Credit that was not added at that point is not added later. The **Billing** page shows the credit you received, or why none was added.
+- **Video limits**: until the first top-up, a free trial account has these limits on `POST /v1/videos`. Over a limit, it returns `429 trial_video_limit_exceeded`; `param` names the limit and the `Retry-After` header gives the wait in seconds.
+  - `concurrency`: one video job in progress (`queued` or `processing`) at a time.
+  - `daily`: up to three video jobs per day (UTC), counting jobs still in progress. Jobs that fail or time out, and jobs cancelled while still `queued`, do not count. A job stopped after it reached `processing`, by cancelling it or by revoking its API key, still counts, although its cost is returned. `Retry-After` runs to the next 00:00 UTC.
+  - `queue`: free trial video jobs share limited capacity, and new ones are refused while it is full.
+- **Paid requests go first**: when a model is busy, requests and video jobs from paid accounts are served before free trial ones. A running job is never interrupted, so a paid video job waits for at most one free trial video to finish (about a minute).
+- **Topping up**: once any top-up is credited, the free trial limits end for good: the video limits no longer apply to new video jobs, and your requests are no longer served after paid ones. You do not need to use up the trial credit first.
 
 ## Models
 
@@ -305,7 +321,8 @@ Errors use the OpenAI format:
 | 400 | `context_length_exceeded` | The prompt is longer than the model's context window | Shorten the input |
 | 400 | `content_policy` | The input (prompt, text or image) or the generated image was refused by the content policy | Change the input |
 | 401 | `invalid_api_key` | The key is missing, wrong, disabled or deleted | Check the key |
-| 402 | `insufficient_quota` | The balance is used up | Top up, then retry with the same key |
+| 402 | `insufficient_quota` | The balance is used up, or cannot cover the estimated cost held for an image or a video job | Top up, then retry with the same key |
+| 402 | `trial_credit_not_allowed` | The model does not accept trial or promotional credit, and the paid balance cannot cover the request | Top up, then retry with the same key |
 | 403 | `account_disabled` | The account is disabled | Contact support |
 | 404 | `model_not_found` | Unknown model, or not enabled for your account | Check `/v1/models` |
 | 404 | `video_not_found` | Unknown video job ID | Check the ID and the key's account |
@@ -314,6 +331,7 @@ Errors use the OpenAI format:
 | 413 | `request_too_large` | The request body is too large | Use a smaller image |
 | 429 | `rate_limit_exceeded` | Request rate or concurrency limit reached | Retry after `Retry-After` seconds |
 | 429 | `capacity_exceeded` | The model is at capacity | Retry after `Retry-After` seconds |
+| 429 | `trial_video_limit_exceeded` | A [free trial video limit](#free-trial-credit) was reached; `param` is `concurrency`, `daily` or `queue` | Retry after `Retry-After` seconds, or top up to lift the limit |
 | 502 | `upstream_error` | The model failed to produce a result | Retry later with backoff |
 | 503 | `service_unavailable` | Temporarily unavailable | Retry later with backoff |
 | 504 | `upstream_timeout` | The model did not finish in time | Retry later |
@@ -323,7 +341,7 @@ Every response has an `x-request-id` header. Include it when you report a proble
 ## Limits and timeouts
 
 - Each API key and each account has a request-per-minute limit and a concurrency limit. You can see them on the **API Keys** page. When a limit is reached, the API returns `429` with a `Retry-After` header.
-- Video jobs also have a per-account concurrency limit; extra jobs get `429 rate_limit_exceeded`.
+- Video jobs also have a per-account concurrency limit; extra jobs get `429 rate_limit_exceeded`. Free trial accounts have additional video limits, which return `429 trial_video_limit_exceeded`; see [Free trial credit](#free-trial-credit).
 - A text request can take up to 900 seconds. Set client timeouts to at least 600 seconds.
 - Image requests stop after at most 90 seconds and speech requests after at most 60 seconds. A timeout before the response starts returns a `504` error; a speech response that has already started streaming may end early.
 - Each image and speech model has its own size, step and input-length limits, listed in the `limits` object of `GET /v1/models?modality=all`.
