@@ -25,13 +25,15 @@ Reference: [Free trial credit](#free-trial-credit) · [Models](#models) · [Erro
 
 Sign up at <https://platform.trueopen.ai/register> with Google or with an email address. Email sign-ups get a verification link; verify your email before you create API keys. Google sign-ups skip this step.
 
-Eligible new accounts get **$1 of free trial credit** when the email is verified (Google sign-ups get it right away). You can use it on all the [models](#models) listed below. If you get no credit, [top up](#7-check-usage-and-top-up) before your first request. See [Free trial credit](#free-trial-credit).
+Eligible new accounts get **$0.50 of free trial credit** when the email is verified (Google sign-ups get it right away). You can use it on all the [models](#models) listed below. If you get no credit, [top up](#7-check-usage-and-top-up) before your first request. See [Free trial credit](#free-trial-credit).
 
 <img src="images/sign-up.png" alt="Sign-up page" width="360">
 
 ## 2. Create an API key
 
 In the console, open **API Keys** and click **Create key**. The full key is shown only once, so copy it right away.
+
+<img src="images/api-keys.png" alt="API Keys page" width="720">
 
 The examples read the key from the `TRUEOPEN_API_KEY` environment variable:
 
@@ -262,11 +264,15 @@ Free trial accounts (before their first top-up) have video limits; see [Free tri
 - **Billing**: the **Billing** page shows your balance and history. Use **Top up with crypto** to send USDT or USDC to your own deposit address; it is credited 1:1 once confirmed on-chain. You can also **Request top-up** for a bank transfer or USDT payment.
 - **Low balance**: in **Account settings**, you can get an email when your balance drops below an amount you choose.
 
+<img src="images/usage.png" alt="Usage page" width="720">
+
+<img src="images/billing.png" alt="Billing page" width="720">
+
 When the balance runs out, requests return `402 insufficient_quota`. Top up and retry with the same key.
 
 ## Free trial credit
 
-Eligible new accounts get $1 of free trial credit when the email is verified; Google sign-ups get it right away. It pays for requests like paid balance, video included. A model that does not accept trial credit returns `402 trial_credit_not_allowed` unless your paid balance covers the request.
+Eligible new accounts get $0.50 of free trial credit when the email is verified; Google sign-ups get it right away. It pays for requests like paid balance, video included. A model that does not accept trial credit returns `402 trial_credit_not_allowed` unless your paid balance covers the request.
 
 - **Who gets it**: one per email address, checked once when the email is verified. Disposable email addresses are not eligible, and none is given when trial credit was recently claimed too many times from the same network (IP address or range), when that day's trial budget (UTC) has run out, or when the offer is paused or temporarily unavailable. Credit that was not added at that point is not added later. The **Billing** page shows the credit you received, or why none was added.
 - **Video limits**: until the first top-up, a free trial account has these limits on `POST /v1/videos`. Over a limit, it returns `429 trial_video_limit_exceeded`; `param` names the limit and the `Retry-After` header gives the wait in seconds.
