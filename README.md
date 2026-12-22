@@ -268,7 +268,7 @@ Free trial accounts (before their first top-up) have video limits; see [Free tri
 
 <img src="images/billing.png" alt="Billing page" width="720">
 
-When the balance runs out, requests return `402 insufficient_quota`. Top up and retry with the same key.
+When the balance runs out, or cannot cover the maximum cost of a request (for text, the prompt plus `max_tokens`, counting your other requests in progress), requests return `402 insufficient_quota`. Lower `max_tokens` or top up, then retry with the same key.
 
 ## Free trial credit
 
@@ -327,7 +327,7 @@ Errors use the OpenAI format:
 | 400 | `context_length_exceeded` | The prompt is longer than the model's context window | Shorten the input |
 | 400 | `content_policy` | The input (prompt, text or image) or the generated image was refused by the content policy | Change the input |
 | 401 | `invalid_api_key` | The key is missing, wrong, disabled or deleted | Check the key |
-| 402 | `insufficient_quota` | The balance is used up, or cannot cover the estimated cost held for an image or a video job | Top up, then retry with the same key |
+| 402 | `insufficient_quota` | The balance is used up, or cannot cover the maximum cost of this request, counting your other requests in progress (for text, the prompt plus `max_tokens`, or the model's output limit when `max_tokens` is not set; for speech, the input; for an image or a video job, its estimated cost) | Lower `max_tokens` (text) or shorten the input (speech), or top up; then retry with the same key |
 | 402 | `trial_credit_not_allowed` | The model does not accept trial or promotional credit, and the paid balance cannot cover the request | Top up, then retry with the same key |
 | 403 | `account_disabled` | The account is disabled | Contact support |
 | 404 | `model_not_found` | Unknown model, or not enabled for your account | Check `/v1/models` |
