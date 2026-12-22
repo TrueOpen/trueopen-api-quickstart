@@ -343,7 +343,7 @@ Errors use the OpenAI format:
 | 503 | `service_unavailable` | Temporarily unavailable | Retry later with backoff |
 | 504 | `upstream_timeout` | The model did not finish in time | Retry later |
 
-Speech and image requests can also return a more specific 400 code that is not in this table. Handle an unknown 400 code like `invalid_parameter`: read `message` and `param` (when set), fix the request, and do not retry it unchanged.
+Speech and image requests can also return a more specific code that is not in this table, with status 400, 413 or 422. Handle such a code like `invalid_parameter`: read `message` and `param` (when set), fix the request, and do not retry it unchanged.
 
 Every response has an `x-request-id` header. Include it when you report a problem.
 
