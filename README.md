@@ -323,7 +323,8 @@ Errors use the OpenAI format:
 | Status | `code` | Meaning | What to do |
 |---|---|---|---|
 | 400 | `invalid_parameter` | A parameter is missing or out of range; `param` names it | Fix the request |
-| 400 | `invalid_request` | The model rejected the request, for example an unknown `voice` | Fix the request |
+| 400 | `invalid_voice` | The speech model does not have the requested `voice` (names are case-sensitive) | Use a voice listed in [Generate speech](#5-generate-speech) |
+| 400 | `invalid_request` | The model rejected the request without a more specific code | Fix the request |
 | 400 | `context_length_exceeded` | The prompt is longer than the model's context window | Shorten the input |
 | 400 | `content_policy` | The input (prompt, text or image) or the generated image was refused by the content policy | Change the input |
 | 401 | `invalid_api_key` | The key is missing, wrong, disabled or deleted | Check the key |
@@ -341,6 +342,8 @@ Errors use the OpenAI format:
 | 502 | `upstream_error` | The model failed to produce a result | Retry later with backoff |
 | 503 | `service_unavailable` | Temporarily unavailable | Retry later with backoff |
 | 504 | `upstream_timeout` | The model did not finish in time | Retry later |
+
+Speech and image requests can also return a more specific code that is not in this table, with status 400, 413 or 422. Handle such a code like `invalid_parameter`: read `message` and `param` (when set), fix the request, and do not retry it unchanged.
 
 Every response has an `x-request-id` header. Include it when you report a problem.
 
