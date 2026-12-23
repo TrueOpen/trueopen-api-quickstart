@@ -197,9 +197,23 @@ Request fields:
 |---|---|---|
 | `model` | yes | A speech model, for example `qwen/qwen3-tts-1.7b` |
 | `input` | yes | The text to speak: up to 200 characters and 600 UTF-8 bytes |
-| `voice` | yes | `alloy`, `nova`, `echo`, `fable`, `onyx` or `shimmer` |
+| `voice` | yes | A voice from the table below. Not case-sensitive |
 | `response_format` | no | `mp3` (the default), `opus`, `aac`, `flac`, `wav` or `pcm` |
 | `speed` | no | 0.25 to 4.0. Default 1.0 |
+
+Voices of `qwen/qwen3-tts-1.7b`. Each voice can speak any language the model supports, and sounds most natural in its native language:
+
+| `voice` | Also available as | Description | Native language |
+|---|---|---|---|
+| `vivian` | `alloy` | Bright young female voice | Chinese |
+| `serena` | `nova`, `sage` | Warm, gentle young female voice | Chinese |
+| `uncle_fu` | `onyx`, `ballad` | Mature male voice, low and mellow | Chinese |
+| `dylan` | | Young male voice from Beijing | Chinese (Beijing dialect) |
+| `eric` | | Lively male voice from Chengdu | Chinese (Sichuan dialect) |
+| `ryan` | `echo`, `verse` | Dynamic male voice with strong rhythm | English |
+| `aiden` | `fable`, `ash` | Sunny American male voice | English |
+| `ono_anna` | `shimmer` | Playful female voice | Japanese |
+| `sohee` | `coral` | Warm female voice | Korean |
 
 The input limits above are for `qwen/qwen3-tts-1.7b`. Each speech model lists its own in the `limits` object of `GET /v1/models?modality=audio_tts` (`max_input_chars`, `max_input_bytes`). To speak a longer text, split it into parts and send one request per part.
 
@@ -299,7 +313,7 @@ At the time of writing:
 |---|---|
 | `huihui-ai/huihui-qwen3.8-27b-abliterated` | Text: reasoning, tool calling, structured outputs |
 | `onomaai/illustrious-xl-2.0` | Image: text-to-image, up to 1024x1024 |
-| `qwen/qwen3-tts-1.7b` | Speech: text-to-speech, six preset voices |
+| `qwen/qwen3-tts-1.7b` | Speech: text-to-speech, nine preset voices |
 | `wan-ai/wan2.2-i2v-a14b` | Video: image-to-video, 480p |
 | `wan-ai/wan2.2-i2v-a14b-720p` | Video: image-to-video, 720p |
 
@@ -323,7 +337,7 @@ Errors use the OpenAI format:
 | Status | `code` | Meaning | What to do |
 |---|---|---|---|
 | 400 | `invalid_parameter` | A parameter is missing or out of range; `param` names it | Fix the request |
-| 400 | `invalid_voice` | The speech model does not have the requested `voice` (names are case-sensitive) | Use a voice listed in [Generate speech](#5-generate-speech) |
+| 400 | `invalid_voice` | The speech model does not have the requested `voice` | Use a voice listed in [Generate speech](#5-generate-speech) |
 | 400 | `invalid_request` | The model rejected the request without a more specific code | Fix the request |
 | 400 | `context_length_exceeded` | The prompt is longer than the model's context window | Shorten the input |
 | 400 | `content_policy` | The input (prompt, text or image) or the generated image was refused by the content policy | Change the input |
