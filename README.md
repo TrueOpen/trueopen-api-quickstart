@@ -217,7 +217,65 @@ Voices of `qwen/qwen3-tts-1.7b`. Each voice can speak any language the model sup
 
 The input limits above are for `qwen/qwen3-tts-1.7b`. Each speech model lists its own in the `limits` object of `GET /v1/models?modality=audio_tts` (`max_input_chars`, `max_input_bytes`). To speak a longer text, split it into parts and send one request per part.
 
-Speech is billed by the UTF-8 bytes of `input` (an English letter is 1 byte; most Chinese, Japanese and Korean characters are 3); see [pricing](https://platform.trueopen.ai/pricing). Requests that fail before any audio is returned are not charged.
+`qwen/qwen3-tts-1.7b` is billed by the UTF-8 bytes of `input` (an English letter is 1 byte; most Chinese, Japanese and Korean characters are 3); see [pricing](https://platform.trueopen.ai/pricing). Requests that fail before any audio is returned are not charged.
+
+### Clone a voice
+
+`qwen/qwen3-tts-1.7b-clone` has no preset voices. It speaks `input` in the voice of a short recording that you send with the request. The recording and its transcript are used for that request only and are not stored, so send them every time.
+
+**Only clone a voice with the speaker's permission.** Every request has to state it with `"consent": true`.
+
+```bash
+./examples/curl/speech-clone.sh --consent reference.wav ref_text.txt           # needs jq
+python examples/python/speech_clone.py --consent reference.wav ref_text.txt    # needs httpx (in requirements.txt)
+node examples/node/speech-clone.mjs --consent reference.wav ref_text.txt       # Node.js 18 or later
+```
+
+With the OpenAI SDK, put the extra fields in `extra_body`:
+
+```python
+import base64
+from pathlib import Path
+
+# client as in "Send your first request"
+with client.audio.speech.with_streaming_response.create(
+    model="qwen/qwen3-tts-1.7b-clone",
+    input="Welcome back. Your order is ready for pickup.",
+    voice="clone",
+    extra_body={
+        "ref_audio": base64.b64encode(Path("reference.wav").read_bytes()).decode("ascii"),
+        "ref_text": Path("ref_text.txt").read_text(encoding="utf-8"),
+        "consent": True,
+    },
+) as response:
+    response.stream_to_file("speech-clone.mp3")
+```
+
+`input`, `response_format` and `speed` work as above. These fields are different:
+
+| Field | Required | Notes |
+|---|---|---|
+| `voice` | yes | Always `clone` |
+| `ref_audio` | yes | The recording as standard base64, without line breaks or a `data:` prefix. URLs are not accepted |
+| `ref_text` | yes | Exactly what is said in the recording, up to 500 characters |
+| `consent` | yes | Must be the boolean `true` |
+| `instructions` | no | Not supported by this model |
+
+The recording:
+
+- WAV (16 or 24-bit PCM) or FLAC (16 or 24-bit), at most 2 MB
+- 5 to 20 seconds, 16 to 48 kHz, mono or stereo
+- One speaker, close to the microphone, without music or background noise
+
+If your file has another format, convert it first. This also fixes most 24-bit WAV files, which are often written in a variant that is not accepted:
+
+```bash
+ffmpeg -i input.m4a -t 20 -ac 1 -ar 24000 -c:a pcm_s16le reference.wav
+```
+
+If `-t 20` cuts the recording, `ref_text` must end where the audio ends.
+
+This model is billed by the characters of `input`. `ref_text` is not billed.
 
 ## 6. Generate a video
 
@@ -314,6 +372,7 @@ At the time of writing:
 | `huihui-ai/huihui-qwen3.8-27b-abliterated` | Text: reasoning, tool calling, structured outputs |
 | `onomaai/illustrious-xl-2.0` | Image: text-to-image, up to 1024x1024 |
 | `qwen/qwen3-tts-1.7b` | Speech: text-to-speech, nine preset voices |
+| `qwen/qwen3-tts-1.7b-clone` | Speech: text-to-speech in the voice of [your recording](#clone-a-voice) |
 | `wan-ai/wan2.2-i2v-a14b` | Video: image-to-video, 480p |
 | `wan-ai/wan2.2-i2v-a14b-720p` | Video: image-to-video, 720p |
 
@@ -338,6 +397,10 @@ Errors use the OpenAI format:
 |---|---|---|---|
 | 400 | `invalid_parameter` | A parameter is missing or out of range; `param` names it | Fix the request |
 | 400 | `invalid_voice` | The speech model does not have the requested `voice` | Use a voice listed in [Generate speech](#5-generate-speech) |
+| 400 | `invalid_ref_audio` | The reference recording is not accepted: format, length, size or encoding | See [Clone a voice](#clone-a-voice) |
+| 400 | `ref_audio_silent` | The reference recording is silent or too quiet | Use a louder recording |
+| 400 | `invalid_ref_text` | The transcript is empty, longer than 500 characters or contains control characters | Fix `ref_text` |
+| 400 | `consent_required` | `consent` is not `true` | Get the speaker's permission, then send `"consent": true` |
 | 400 | `invalid_request` | The model rejected the request without a more specific code | Fix the request |
 | 400 | `context_length_exceeded` | The prompt is longer than the model's context window | Shorten the input |
 | 400 | `content_policy` | The input (prompt, text or image) or the generated image was refused by the content policy | Change the input |
