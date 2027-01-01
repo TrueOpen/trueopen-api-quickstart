@@ -25,7 +25,7 @@ Reference: [Free trial credit](#free-trial-credit) · [Models](#models) · [Erro
 
 Sign up at <https://platform.trueopen.ai/register> with Google or with an email address. Email sign-ups get a verification link; verify your email before you create API keys. Google sign-ups skip this step.
 
-Eligible new accounts get **$0.50 of free trial credit** when the email is verified (Google sign-ups get it right away). You can use it on all the [models](#models) listed below. If you get no credit, [top up](#7-check-usage-and-top-up) before your first request. See [Free trial credit](#free-trial-credit).
+Eligible new accounts get **$0.50 of free trial credit** when the email is verified (Google sign-ups get it right away). You can use it on all the [models](#models) listed below except voice cloning. If you get no credit, [top up](#7-check-usage-and-top-up) before your first request. See [Free trial credit](#free-trial-credit).
 
 <img src="images/sign-up.png" alt="Sign-up page" width="360">
 
@@ -215,9 +215,116 @@ Voices of `qwen/qwen3-tts-1.7b`. Each voice can speak any language the model sup
 | `ono_anna` | `shimmer` | Playful female voice | Japanese |
 | `sohee` | `coral` | Warm female voice | Korean |
 
-The input limits above are for `qwen/qwen3-tts-1.7b`. Each speech model lists its own in the `limits` object of `GET /v1/models?modality=audio_tts` (`max_input_chars`, `max_input_bytes`). To speak a longer text, split it into parts and send one request per part.
+The input limits above are for `qwen/qwen3-tts-1.7b`; its voice cloning model takes up to 200 characters and 800 UTF-8 bytes. Each speech model lists its own in the `limits` object of `GET /v1/models?modality=audio_tts` (`max_input_chars`, `max_input_bytes`). To speak a longer text, split it into parts and send one request per part.
 
 Speech is billed by the UTF-8 bytes of `input` (an English letter is 1 byte; most Chinese, Japanese and Korean characters are 3); see [pricing](https://platform.trueopen.ai/pricing). Requests that fail before any audio is returned are not charged.
+
+### Clone a voice
+
+`qwen/qwen3-tts-1.7b-clone` has no preset voices. It speaks `input` in the voice of a short recording that you send with the request. That recording and its transcript are used for that request only and are not stored. To send them only once, [save the voice](#save-a-voice).
+
+**Only clone a voice with the speaker's permission.** Every request that sends a recording has to state it with `"consent": true`.
+
+This model does not accept [free trial credit](#free-trial-credit): [top up](#7-check-usage-and-top-up) first.
+
+```bash
+./examples/curl/speech-clone.sh --consent reference.wav ref_text.txt           # needs jq
+python examples/python/speech_clone.py --consent reference.wav ref_text.txt    # needs httpx (in requirements.txt)
+node examples/node/speech-clone.mjs --consent reference.wav ref_text.txt       # Node.js 18 or later
+```
+
+With the OpenAI SDK, put the extra fields in `extra_body`:
+
+```python
+import base64
+from pathlib import Path
+
+# client as in "Send your first request"
+with client.audio.speech.with_streaming_response.create(
+    model="qwen/qwen3-tts-1.7b-clone",
+    input="Welcome back. Your order is ready for pickup.",
+    voice="clone",
+    extra_body={
+        "ref_audio": base64.b64encode(Path("reference.wav").read_bytes()).decode("ascii"),
+        "ref_text": Path("ref_text.txt").read_text(encoding="utf-8"),
+        "consent": True,
+    },
+) as response:
+    response.stream_to_file("speech-clone.mp3")
+```
+
+`response_format` and `speed` work as above, and `input` can have up to 200 characters and 800 UTF-8 bytes. These fields are different:
+
+| Field | Required | Notes |
+|---|---|---|
+| `voice` | yes | `clone`, or the ID of a [saved voice](#save-a-voice) |
+| `ref_audio` | yes | The recording as standard base64, without line breaks or a `data:` prefix. URLs are not accepted |
+| `ref_text` | yes | Exactly what is said in the recording, up to 500 characters |
+| `consent` | yes | Must be the boolean `true` |
+| `instructions` | no | Not supported by this model |
+
+The recording:
+
+- WAV (16 or 24-bit PCM) or FLAC (16 or 24-bit), at most 2 MB
+- 5 to 20 seconds, 16 to 48 kHz, mono or stereo
+- One speaker, close to the microphone, without music or background noise
+
+If your file has another format, convert it first. This also fixes most 24-bit WAV files, which are often written in a variant that is not accepted:
+
+```bash
+ffmpeg -i input.m4a -t 20 -ac 1 -ar 24000 -c:a pcm_s16le reference.wav
+```
+
+If `-t 20` cuts the recording, `ref_text` must end where the audio ends.
+
+This model is billed by the UTF-8 bytes of `input`, like other speech. The recording and `ref_text` are not billed.
+
+### Save a voice
+
+Save a recording once, then speak with the voice's ID. Saving is free, but needs paid balance. `consent` here also covers storing the voice and every later use of it.
+
+```bash
+# Save the voice and keep its ID (needs jq)
+VOICE_ID=$(base64 <reference.wav | tr -d '\r\n' |
+  jq -Rs --rawfile ref_text ref_text.txt \
+    '{name: "Narrator", ref_audio: ., ref_text: $ref_text, consent: true}' |
+  curl -sS --fail-with-body https://llm.trueopen.ai/v1/audio/voices \
+    -H "Authorization: Bearer $TRUEOPEN_API_KEY" \
+    -H "Content-Type: application/json" \
+    --data-binary @- | jq -r '.id // error(.error.message)')
+
+# Speak with it, without ref_audio and ref_text
+curl https://llm.trueopen.ai/v1/audio/speech \
+  -H "Authorization: Bearer $TRUEOPEN_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "qwen/qwen3-tts-1.7b-clone",
+    "input": "Welcome back. Your order is ready for pickup.",
+    "voice": "'"$VOICE_ID"'"
+  }' \
+  --fail --output speech-saved-voice.mp3
+
+# List your saved voices
+curl https://llm.trueopen.ai/v1/audio/voices \
+  -H "Authorization: Bearer $TRUEOPEN_API_KEY"
+
+# Delete the voice
+curl -X DELETE "https://llm.trueopen.ai/v1/audio/voices/$VOICE_ID" \
+  -H "Authorization: Bearer $TRUEOPEN_API_KEY"
+```
+
+`ref_audio`, `ref_text` and `consent` follow the rules above. The other fields:
+
+| Field | Required | Notes |
+|---|---|---|
+| `name` | yes | 1 to 64 characters |
+| `external_id` | no | Your own ID for the end user the voice belongs to: up to 128 letters, digits and `. _ : @ -`. Do not use a name or an email address |
+| `expires_after_days` | no | 1 to 365. The voice is deleted this many days after its last use, or after it was saved if it is never used. By default it does not expire |
+
+- Voices belong to your account: all its API keys can use, list and delete them. An account can keep 100 voices by default.
+- The list returns 20 voices per page, newest first. Set `limit` (up to 100), and pass the `last_id` of a page as `after` to get the next one.
+- To list or delete all voices of one end user, add `?external_id=...` to `GET` or `DELETE /v1/audio/voices`.
+- A silent or damaged recording can still be saved; the error then comes with the first speech request.
 
 ## 6. Generate a video
 
@@ -314,6 +421,7 @@ At the time of writing:
 | `huihui-ai/huihui-qwen3.8-27b-abliterated` | Text: reasoning, tool calling, structured outputs |
 | `onomaai/illustrious-xl-2.0` | Image: text-to-image, up to 1024x1024 |
 | `qwen/qwen3-tts-1.7b` | Speech: text-to-speech, nine preset voices |
+| `qwen/qwen3-tts-1.7b-clone` | Speech: text-to-speech in the voice of [your recording](#clone-a-voice) |
 | `wan-ai/wan2.2-i2v-a14b` | Video: image-to-video, 480p |
 | `wan-ai/wan2.2-i2v-a14b-720p` | Video: image-to-video, 720p |
 
@@ -338,6 +446,11 @@ Errors use the OpenAI format:
 |---|---|---|---|
 | 400 | `invalid_parameter` | A parameter is missing or out of range; `param` names it | Fix the request |
 | 400 | `invalid_voice` | The speech model does not have the requested `voice` | Use a voice listed in [Generate speech](#5-generate-speech) |
+| 400 | `invalid_ref_audio` | The reference recording is not accepted: format, length, size or encoding | See [Clone a voice](#clone-a-voice) |
+| 400 | `ref_audio_silent` | The reference recording is silent or too quiet | Use a louder recording |
+| 400 | `invalid_ref_text` | The transcript is empty, longer than 500 characters or contains control characters | Fix `ref_text` |
+| 400 | `consent_required` | `consent` is not `true` | Get the speaker's permission, then send `"consent": true` |
+| 400 | `invalid_name` | The name of a saved voice is missing, longer than 64 characters or contains control characters | Fix `name` |
 | 400 | `invalid_request` | The model rejected the request without a more specific code | Fix the request |
 | 400 | `context_length_exceeded` | The prompt is longer than the model's context window | Shorten the input |
 | 400 | `content_policy` | The input (prompt, text or image) or the generated image was refused by the content policy | Change the input |
@@ -346,14 +459,17 @@ Errors use the OpenAI format:
 | 402 | `trial_credit_not_allowed` | The model does not accept trial or promotional credit, and the paid balance cannot cover the request | Top up, then retry with the same key |
 | 403 | `account_disabled` | The account is disabled | Contact support |
 | 404 | `model_not_found` | Unknown model, or not enabled for your account | Check `/v1/models` |
+| 404 | `voice_not_found` | The saved voice does not exist, was deleted or has expired | Check the ID, or save the voice again |
 | 404 | `video_not_found` | Unknown video job ID | Check the ID and the key's account |
+| 409 | `voice_limit_reached` | The account has reached its limit of saved voices | Delete a voice, or contact support to raise the limit |
 | 409 | `video_not_ready` | Download requested before the job completed | Keep polling |
 | 410 | `video_content_gone` | The clip was already downloaded or has expired | Create a new job |
-| 413 | `request_too_large` | The request body is too large | Use a smaller image |
+| 413 | `request_too_large` | The request body is too large | Use a smaller image or recording |
 | 429 | `rate_limit_exceeded` | Request rate or concurrency limit reached | Retry after `Retry-After` seconds |
 | 429 | `capacity_exceeded` | The model is at capacity | Retry after `Retry-After` seconds |
 | 429 | `trial_video_limit_exceeded` | A [free trial video limit](#free-trial-credit) was reached; `param` is `concurrency`, `daily` or `queue` | Retry after `Retry-After` seconds, or top up to lift the limit |
 | 502 | `upstream_error` | The model failed to produce a result | Retry later with backoff |
+| 503 | `voice_storage_full` | Saving voices is temporarily unavailable; nothing was saved | Retry later |
 | 503 | `service_unavailable` | Temporarily unavailable | Retry later with backoff |
 | 504 | `upstream_timeout` | The model did not finish in time | Retry later |
 
@@ -371,7 +487,7 @@ Every response has an `x-request-id` header. Include it when you report a proble
 
 ## Privacy
 
-TrueOpen runs with Zero Data Retention: prompts, input text, images, audio and other outputs are not stored. Only request metadata (usage, timing, status) is kept for billing and usage reports. Generated images are returned only as base64 in the response, never as hosted URLs; speech audio is streamed back in the response; generated videos stay in memory until you download them once or they expire. See the [API privacy policy](https://platform.trueopen.ai/privacy-api).
+TrueOpen runs with Zero Data Retention: prompts, input text, images, audio and other outputs are not stored. The one exception is a [voice you choose to save](#save-a-voice): its recording and transcript are stored encrypted until you delete the voice or it expires, and encrypted backups of them expire within 30 days after that. Otherwise, only request metadata (usage, timing, status) is kept for billing and usage reports. Generated images are returned only as base64 in the response, never as hosted URLs; speech audio is streamed back in the response; generated videos stay in memory until you download them once or they expire. See the [API privacy policy](https://platform.trueopen.ai/privacy-api).
 
 ## Integrations
 
